@@ -185,7 +185,7 @@ async function promptConfirm(message: string): Promise<boolean> {
 }
 
 function validateForkFlags(parsed: Args): void {
-	if (!parsed.fork) return;
+	if (parsed.fork === undefined) return;
 
 	const conflictingFlags = [
 		parsed.session ? "--session" : undefined,
@@ -220,8 +220,27 @@ async function createSessionManager(
 		return SessionManager.inMemory();
 	}
 
-	if (parsed.fork) {
-		const resolved = await resolveSessionPath(parsed.fork, cwd, sessionDir);
+	if (parsed.fork !== undefined) {
+		let resolved: ResolvedSession;
+
+		if (parsed.fork !== "") {
+			resolved = await resolveSessionPath(parsed.fork, cwd, sessionDir);
+		} else {
+			initTheme(settingsManager.getTheme(), true);
+			try {
+				const selectedPath = await selectSession(
+					(onProgress) => SessionManager.list(cwd, sessionDir, onProgress),
+					SessionManager.listAll,
+				);
+				if (!selectedPath) {
+					console.log(chalk.dim("No session selected"));
+					process.exit(0);
+				}
+				resolved = { type: "path", path: selectedPath };
+			} finally {
+				stopThemeWatcher();
+			}
+		}
 
 		switch (resolved.type) {
 			case "path":
